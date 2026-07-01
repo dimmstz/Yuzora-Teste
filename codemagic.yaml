@@ -1,0 +1,25 @@
+workflows:
+  expo-android-apk:
+    name: Expo Android APK Build
+
+    environment:
+      node: 20
+
+    triggering:
+      events:
+        - push
+
+    scripts:
+      - name: Install dependencies
+        script: |
+          npm install --legacy-peer-deps
+      - name: Install Expo CLI + EAS
+        script: |
+          npm install -g expo-cli eas-cli
+      - name: Build APK
+        script: |
+          eas build --platform android --profile preview --non-interactive
+
+    artifacts:
+      - "*.apk"
+      - "*.aab"

@@ -1,25 +1,20 @@
 workflows:
-  expo-android-apk:
-    name: Expo Android APK Build
-
-    environment:
-      node: 20
-
-    triggering:
-      events:
-        - push
-
+  react-native-android:
+    name: React Native Android
+    max_build_duration: 60
+    instance_type: mac_mini_m1
     scripts:
-      - name: Install dependencies
+      - name: Build
         script: |
-          npm install --legacy-peer-deps
-      - name: Install Expo CLI + EAS
-        script: |
-          npm install -g expo-cli eas-cli
-      - name: Build APK
-        script: |
-          eas build --platform android --profile preview --non-interactive
-
+          npm install --legacy-peer-deps || npm install
+          if [ -f "package.json" ] && grep -q "expo" package.json; then
+            npx expo prebuild --platform android
+          fi
+          if [ -d "android" ]; then
+            cd android && ./gradlew assembleRelease
+          else
+            ./gradlew assembleRelease
+          fi
     artifacts:
-      - "*.apk"
-      - "*.aab"
+      - android/app/build/outputs/apk/**/*.apk
+      - app/build/outputs/apk/**/*.apk

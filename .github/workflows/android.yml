@@ -15,9 +15,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build installable Android APK
+    name: Build standalone Android Release APK (ARM64)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
 
     steps:
       - name: Checkout repository
@@ -50,24 +50,45 @@ jobs:
       - name: Generate native Android project
         run: pnpm exec expo prebuild --platform android --no-install --clean
 
-      - name: Build installable APK
+      - name: Configure optimized standalone release
+        run: |
+          set -e
+          PROPS="android/gradle.properties"
+          touch "$PROPS"
+          for KEY in android.enableProguardInReleaseBuilds android.enableShrinkResourcesInReleaseBuilds; do
+            if grep -q "^${KEY}=" "$PROPS"; then
+              sed -i "s|^${KEY}=.*|${KEY}=true|" "$PROPS"
+            else
+              echo "${KEY}=true" >> "$PROPS"
+            fi
+          done
+          echo "Release minification and resource shrinking enabled."
+          grep -E 'enableProguardInReleaseBuilds|enableShrinkResourcesInReleaseBuilds' "$PROPS"
+
+      - name: Build standalone ARM64 APK
         working-directory: android
         env:
           GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebug
+          ./gradlew --no-daemon --stacktrace --max-workers=2 \
+            -PreactNativeArchitectures=arm64-v8a \
+            :app:assembleRelease
 
-      - name: Verify APK output
+      - name: Verify standalone APK
         run: |
-          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          ls -lh "$APK"
+          echo "APK size:"
+          du -h "$APK"
+          echo "APK contents:"
+          unzip -l "$APK" | grep -E 'assets/index.android.bundle|lib/arm64-v8a' | head -30
+          unzip -l "$APK" | grep -q 'assets/index.android.bundle'
 
-      - name: Upload APK
+      - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: Yuzora-APK-Debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: Yuzora-APK-Release-ARM64
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14

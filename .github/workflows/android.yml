@@ -1,13 +1,24 @@
-name: Build Android APK (Infinito e Gratis)
+name: Build Yuzora Android APK
 
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yuzora-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Build installable Android APK
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,24 +27,47 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: pnpm
 
-      - name: Instalar o PNPM
-        run: npm install -g pnpm
+      - name: Setup PNPM
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+          run_install: false
 
-      - name: Instalar Dependencias
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Gerar Estrutura Android (Prebuild)
-        run: npx expo prebuild --platform android --no-install
+      - name: Validate Expo configuration
+        run: pnpm exec expo config --type public
 
-      - name: Compilar APK via Gradle (Modo Release)
+      - name: Generate native Android project
+        run: pnpm exec expo prebuild --platform android --no-install --clean
+
+      - name: Build installable APK
+        working-directory: android
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g"
         run: |
-          cd android
           chmod +x gradlew
-          ./gradlew assembleRelease
+          ./gradlew --no-daemon --stacktrace --max-workers=2 :app:assembleDebug
 
-      - name: Guardar o APK Final
+      - name: Verify APK output
+        run: |
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: Yuzora-APK-Release
-          path: android/app/build/outputs/apk/release/*.apk
+          name: Yuzora-APK-Debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

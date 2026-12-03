@@ -1,4 +1,5 @@
 import React, { createContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { storageService, Game, GlobalSettings, CustomDriver } from '@/services/storageService';
 import { PERFORMANCE_PROFILES } from '@/constants/config';
 
@@ -43,15 +44,30 @@ export function EdenProvider({ children }: { children: ReactNode }) {
 
   const loadData = async () => {
     setIsLoading(true);
-    const [gamesData, settingsData, driversData] = await Promise.all([
-      storageService.getGames(),
-      storageService.getSettings(),
-      storageService.getCustomDrivers(),
-    ]);
-    setGames(gamesData);
-    setSettings(settingsData);
-    setCustomDrivers(driversData);
-    setIsLoading(false);
+    try {
+      const [gamesResult, settingsResult, driversResult] = await Promise.allSettled([
+        storageService.getGames(),
+        storageService.getSettings(),
+        storageService.getCustomDrivers(),
+      ]);
+
+      setGames(gamesResult.status === 'fulfilled' ? gamesResult.value : []);
+      setSettings(
+        settingsResult.status === 'fulfilled'
+          ? settingsResult.value
+          : await storageService.getSettings()
+      );
+      setCustomDrivers(driversResult.status === 'fulfilled' ? driversResult.value : []);
+    } catch (error) {
+      console.error('[Yuzora] Falha ao carregar dados iniciais:', error);
+      try {
+        setSettings(await storageService.getSettings());
+      } catch (fallbackError) {
+        console.error('[Yuzora] Falha ao carregar configurações padrão:', fallbackError);
+      }
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const refreshGames = useCallback(async () => {
@@ -152,7 +168,12 @@ export function EdenProvider({ children }: { children: ReactNode }) {
   const activeProfile = settings?.activeProfileId ?? 'balanced';
 
   if (!settings) {
-    return null;
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0A0A0A', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color="#8B5CF6" />
+        <Text style={{ color: '#FFFFFF', marginTop: 16, fontSize: 14 }}>Iniciando Yuzora...</Text>
+      </View>
+    );
   }
 
   return (

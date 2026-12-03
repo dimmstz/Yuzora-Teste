@@ -55,14 +55,19 @@ jobs:
           set -e
           PROPS="android/gradle.properties"
           touch "$PROPS"
-          for KEY in android.enableProguardInReleaseBuilds android.enableShrinkResourcesInReleaseBuilds; do
+          set_gradle_property() {
+            KEY="$1"
+            VALUE="$2"
             if grep -q "^${KEY}=" "$PROPS"; then
-              sed -i "s|^${KEY}=.*|${KEY}=true|" "$PROPS"
+              sed -i "s|^${KEY}=.*|${KEY}=${VALUE}|" "$PROPS"
             else
-              echo "${KEY}=true" >> "$PROPS"
+              echo "${KEY}=${VALUE}" >> "$PROPS"
             fi
-          done
-          echo "Release minification and resource shrinking enabled."
+          }
+          # Keep R8/ProGuard enabled; disable resource shrinking for AGP compatibility.
+          set_gradle_property android.enableProguardInReleaseBuilds true
+          set_gradle_property android.enableShrinkResourcesInReleaseBuilds false
+          echo "Release code minification enabled; resource shrinking disabled."
           grep -E 'enableProguardInReleaseBuilds|enableShrinkResourcesInReleaseBuilds' "$PROPS"
 
       - name: Build standalone ARM64 APK
